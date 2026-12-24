@@ -1,0 +1,11 @@
+# Ignore everything except the files named here
+/*
+!/.gitignore
+!/.github/
+/.github/*
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/deploy.yml
+!/site/
+/site/*
+!/site/index.html
