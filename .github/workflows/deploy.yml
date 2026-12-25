@@ -22,10 +22,26 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      - name: Check that the site only holds the locked page
+      - name: Check that the site only holds the locked page and the named files
         run: |
-          test "$(find site -type f | wc -l)" -eq 1
-          grep -q staticryptEncryptedMsgUniqueVariableName site/index.html
+          (cd site && find . -type f | LC_ALL=C sort) > found.txt
+          printf '%s\n' ./icon-180.png ./icon-192.png ./icon-512.png ./icon-maskable-512.png ./index.html ./manifest.webmanifest ./sw.js ./version.json | diff - found.txt
+          test -z "$(find site -type l)"
+          node - <<'EOF'
+          const fs = require("fs"), crypto = require("crypto");
+          const page = fs.readFileSync("site/index.html"), text = page.toString("latin1");
+          const quit = (why) => { console.error(why); process.exit(1); };
+          const block = /"staticryptEncryptedMsgUniqueVariableName":"([A-Za-z0-9+\/]+=*)"/.exec(text);
+          if (!block) quit("index.html is not locked");
+          const loose = text.length - block[1].length, bytes = Buffer.from(block[1], "base64"), seen = new Array(256).fill(0);
+          for (const b of bytes) seen[b]++;
+          const random = -seen.reduce((sum, n) => (n ? sum + (n / bytes.length) * Math.log2(n / bytes.length) : sum), 0);
+          if (bytes.length < 1000000 || random < 7.999) quit("the locked block is not random");
+          if (loose > 60000) quit("a lot of readable text in index.html");
+          const v = JSON.parse(fs.readFileSync("site/version.json", "utf8"));
+          if (v.size !== page.length || v.sha256 !== crypto.createHash("sha256").update(page).digest("hex")) quit("version.json does not match");
+          console.log("index.html is locked");
+          EOF
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
